@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 
-export function SourceGuard() {
+export function ClientProtection() {
   useEffect(() => {
     const onContextMenu = (e: MouseEvent) => {
       const target = e.target as HTMLElement | null;
@@ -19,7 +19,7 @@ export function SourceGuard() {
 
     const onKeyDown = (e: KeyboardEvent) => {
       const key = e.key.toLowerCase();
-      const ctrlOrCmd = e.ctrlKey || e.metaKey;
+      const ctrlOrMeta = e.ctrlKey || e.metaKey;
 
       // Block F12
       if (e.key === "F12") {
@@ -27,20 +27,30 @@ export function SourceGuard() {
         return;
       }
 
-      // Block Ctrl+U (View Source), Ctrl+S (Save), Ctrl+Shift+I/J/C (DevTools)
-      if (
-        (ctrlOrCmd && (key === "u" || key === "s")) ||
-        (ctrlOrCmd && e.shiftKey && (key === "i" || key === "j" || key === "c"))
-      ) {
+      // Block Ctrl+U (View Source), Ctrl+S (Save Page)
+      if (ctrlOrMeta && (key === "u" || key === "s")) {
+        e.preventDefault();
+        return;
+      }
+
+      // Block Ctrl+Shift+I / J / C (DevTools / Console / Inspect)
+      if (ctrlOrMeta && e.shiftKey && (key === "i" || key === "j" || key === "c")) {
+        e.preventDefault();
+        return;
+      }
+
+      // Block Cmd+Option+I / J / U on macOS
+      if (e.metaKey && e.altKey && (key === "i" || key === "j" || key === "u" || key === "c")) {
         e.preventDefault();
       }
     };
 
     document.addEventListener("contextmenu", onContextMenu);
-    document.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keydown", onKeyDown, true);
+
     return () => {
       document.removeEventListener("contextmenu", onContextMenu);
-      document.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keydown", onKeyDown, true);
     };
   }, []);
 

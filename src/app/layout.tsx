@@ -4,7 +4,7 @@ import "./globals.css";
 import { ToastProvider } from "@/components/providers/ToastProvider";
 import { LanguageProvider } from "@/components/providers/LanguageProvider";
 import { FirebaseAnalyticsInit } from "@/components/providers/FirebaseAnalyticsInit";
-import { SourceGuard } from "@/components/providers/SourceGuard";
+import { ClientProtection } from "@/components/providers/ClientProtection";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -77,7 +77,7 @@ export default function RootLayout({
       className={`dark ${inter.variable} ${spaceGrotesk.variable} ${jetbrainsMono.variable}`}
     >
       <body className="min-h-screen bg-[#050505] text-white font-sans antialiased">
-        <SourceGuard />
+        <ClientProtection />
         <FirebaseAnalyticsInit />
         <LanguageProvider>
           <ToastProvider>{children}</ToastProvider>
