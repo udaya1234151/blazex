@@ -1,0 +1,171 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function userDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function hasUserDoc() {
+      return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function isActiveMember() {
+      return hasUserDoc() && userDoc().status == 'active';
+    }
+
+    function isAdmin() {
+      return isActiveMember() && userDoc().role == 'admin';
+    }
+
+    function isPremiumActive() {
+      return isActiveMember() && (
+        userDoc().role == 'admin' ||
+        (
+          userDoc().role == 'premium' &&
+          (
+            userDoc().is_lifetime == true ||
+            userDoc().expiry_date == null ||
+            timestamp.value(userDoc().expiry_date) > request.time
+          )
+        )
+      );
+    }
+
+    // USERS: Read own profile or admin; allow self-create ONLY as 'free'; update ONLY non-privileged fields
+    match /users/{userId} {
+      allow read: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+      allow create: if isAdmin() || (
+        isSignedIn() &&
+        request.auth.uid == userId &&
+        request.resource.data.role == 'free' &&
+        request.resource.data.plan == 'free' &&
+        request.resource.data.status == 'active' &&
+        request.resource.data.is_lifetime == false &&
+        request.resource.data.expiry_date == null
+      );
+      allow update: if isAdmin() || (
+        isSignedIn() &&
+        request.auth.uid == userId &&
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+          'role', 'plan', 'status', 'expiry_date', 'is_lifetime', 'internal_notes', 'deleted_at'
+        ])
+      );
+      allow delete: if isAdmin();
+    }
+
+    // STAFF
+    match /staff/{staffId} {
+      allow read: if isSignedIn() && (request.auth.uid == staffId || isAdmin());
+      allow write: if isAdmin();
+    }
+
+    // SIGNALS: Free signals readable by active members; Premium signals strictly blocked at rule level for free/guest!
+    match /signals/{signalId} {
+      allow read: if isAdmin() || (
+        isActiveMember() &&
+        resource.data.archived == false &&
+        resource.data.status != 'scheduled' &&
+        (
+          resource.data.type == 'free' ||
+          (resource.data.type == 'premium' && isPremiumActive())
+        )
+      );
+      allow write: if isAdmin();
+    }
+
+    // PACKAGES: Active packages public read; admin write
+    match /packages/{pkgId} {
+      allow read: if resource.data.active == true || isAdmin();
+      allow write: if isAdmin();
+    }
+
+    // COUPONS: Admin only (validated server-side via API)
+    match /coupons/{couponId} {
+      allow read, write: if isAdmin();
+    }
+
+    // ANNOUNCEMENTS
+    match /announcements/{annId} {
+      allow read: if isAdmin() || (
+        resource.data.status == 'published' &&
+        (
+          resource.data.audience_type == 'everyone' ||
+          (resource.data.audience_type == 'all_free' && isActiveMember()) ||
+          (resource.data.audience_type == 'all_premium' && isPremiumActive())
+        )
+      );
+      allow write: if isAdmin();
+    }
+
+    // INBOX: Users can read and mark read ONLY their own messages
+    match /inbox/{msgId} {
+      allow read: if isSignedIn() && (resource.data.userId == request.auth.uid || resource.data.user_id == request.auth.uid || isAdmin());
+      allow update: if isAdmin() || (
+        isSignedIn() &&
+        (resource.data.userId == request.auth.uid || resource.data.user_id == request.auth.uid) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['is_read', 'read_at'])
+      );
+      allow create, delete: if isAdmin();
+    }
+
+    // APP RELEASES: Strictly unreadable by free users & guests at rule level!
+    match /appReleases/{releaseId} {
+      allow read: if isAdmin() || (
+        resource.data.visibility == 'premium_only' &&
+        resource.data.is_active == true &&
+        isPremiumActive()
+      );
+      allow write: if isAdmin();
+    }
+
+    match /appDownloads/{dlId} {
+      allow read: if isSignedIn() && (resource.data.user_id == request.auth.uid || isAdmin());
+      allow create: if isPremiumActive() && request.resource.data.user_id == request.auth.uid;
+      allow update, delete: if isAdmin();
+    }
+
+    // PAYMENTS & PAYMENT REQUESTS
+    match /payments/{payId} {
+      allow read: if isSignedIn() && (resource.data.user_id == request.auth.uid || isAdmin());
+      allow write: if isAdmin();
+    }
+
+    match /paymentRequests/{reqId} {
+      allow read: if isSignedIn() && (resource.data.user_id == request.auth.uid || isAdmin());
+      allow write: if isAdmin();
+    }
+
+    // SUPPORT TICKETS
+    match /supportTickets/{ticketId} {
+      allow read: if isSignedIn() && (resource.data.user_id == request.auth.uid || isAdmin());
+      allow write: if isAdmin();
+    }
+
+    // SITE SETTINGS & CONTENT BLOCKS (Public read, Admin write)
+    match /siteSettings/{docId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /contentBlocks/{blockKey} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // AUDIT LOGS & SESSIONS
+    match /auditLogs/{logId} {
+      allow read, write: if isAdmin();
+    }
+
+    match /sessions/{sessionId} {
+      allow read: if isSignedIn() && (resource.data.user_id == request.auth.uid || isAdmin());
+      allow write: if isAdmin();
+    }
+  }
+}
