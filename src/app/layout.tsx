@@ -42,6 +42,9 @@ export const metadata: Metadata = {
     "BlazeX Software Solutions",
     "Safe A+ crypto signals",
   ],
+  other: {
+    "google-adsense-account": "ca-pub-8280900965751746",
+  },
   openGraph: {
     title: "BlazeX Signals — Trade Smarter. Strike First.",
     description:
