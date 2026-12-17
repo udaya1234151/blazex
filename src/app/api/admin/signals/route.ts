@@ -29,6 +29,8 @@ export async function POST(request: Request) {
       leverage: body.leverage || "10x Isolated",
       conviction_score: Number(body.convictionScore ?? 18),
       win_rate: body.winRate ? Number(body.winRate) : 0,
+      ai_generated: Boolean(body.aiGenerated),
+      confirmations: Array.isArray(body.confirmations) ? body.confirmations : [],
       grade: body.grade || "A+",
       safe_a_plus: Boolean(body.safeAPlus),
       risk_level: body.riskLevel || "Medium",

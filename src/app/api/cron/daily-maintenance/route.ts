@@ -4,6 +4,7 @@ import {
   isFirebaseAdminConfigured,
 } from "@/lib/firebase/admin";
 import { sendTransactionalEmail } from "@/lib/email";
+import { scanTopPairsWithAi } from "@/lib/ai-signal-engine";
 
 export async function GET(request: Request) {
   const authHeader = request.headers.get("authorization");
@@ -141,11 +142,65 @@ export async function GET(request: Request) {
     }
   }
 
+  // 5. Optional: Auto-generate daily AI free signal if AI_AUTO_FREE_SIGNAL=true and none published today
+  let aiFreeGeneratedPair: string | null = null;
+  if (process.env.AI_AUTO_FREE_SIGNAL === "true") {
+    const todayStart = new Date(now);
+    todayStart.setHours(0, 0, 0, 0);
+    const freeSnap = await db
+      .collection("signals")
+      .where("type", "==", "free")
+      .get();
+    const hasFreeToday = freeSnap.docs.some((d) => {
+      const pub = d.data().published_at;
+      return pub && pub >= todayStart.toISOString();
+    });
+
+    if (!hasFreeToday) {
+      try {
+        const { best } = await scanTopPairsWithAi();
+        await db.collection("signals").add({
+          type: "free",
+          pair: best.pair,
+          direction: best.direction,
+          entry_price: best.entry_price,
+          tp1: best.tp1,
+          tp2: best.tp2,
+          tp3: best.tp3,
+          sl: best.sl,
+          leverage: best.leverage,
+          conviction_score: best.conviction_score,
+          win_rate: best.win_rate,
+          ai_generated: true,
+          confirmations: best.confirmations,
+          grade: best.grade,
+          safe_a_plus: best.safe_a_plus,
+          risk_level: best.risk_level,
+          status: "active",
+          pnl_percent: 0,
+          chart_image_url: "",
+          notes: best.notes,
+          pinned: true,
+          archived: false,
+          scheduled_for: null,
+          published_at: nowIso,
+          created_by: "ai-cron",
+          created_at: nowIso,
+          updated_at: nowIso,
+        });
+        aiFreeGeneratedPair = best.pair;
+      } catch (err) {
+        console.error("AI auto free signal cron failed:", err);
+      }
+    }
+  }
+
   return NextResponse.json({
     ok: true,
     downgradedCount,
     reminded7d,
     reminded1d,
+    aiFreeGeneratedPair,
     ranAt: nowIso,
   });
 }

@@ -65,6 +65,13 @@ export interface StaffMember {
   user?: Pick<UserProfile, "id" | "email" | "full_name" | "role">;
 }
 
+export interface SignalConfirmation {
+  name: string;
+  timeframe: string;
+  passed: boolean;
+  value: string;
+}
+
 export interface Signal {
   id: string;
   type: SignalType;
@@ -78,6 +85,8 @@ export interface Signal {
   leverage: string;
   conviction_score: number;
   win_rate?: number;
+  ai_generated?: boolean;
+  confirmations?: SignalConfirmation[];
   grade: string;
   safe_a_plus: boolean;
   risk_level: string;

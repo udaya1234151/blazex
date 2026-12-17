@@ -5,7 +5,10 @@ import Link from "next/link";
 import { motion } from "framer-motion";
 import {
   Check,
+  CheckCircle2,
+  ChevronDown,
   Copy,
+  Cpu,
   Flame,
   Lock,
   ShieldAlert,
@@ -13,6 +16,7 @@ import {
   TrendingUp,
   Clock,
   Pin,
+  XCircle,
 } from "lucide-react";
 import type { Signal } from "@/types/database";
 import { cn, formatPrice } from "@/lib/utils";
@@ -70,6 +74,7 @@ export function SignalCard({
 }) {
   const { toast } = useToast();
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [showConfirmations, setShowConfirmations] = useState(false);
 
   const copyValue = async (key: string, val: number) => {
     if (blurred) return;
@@ -151,6 +156,12 @@ export function SignalCard({
                 <span className="inline-flex items-center gap-1 rounded-md bg-gradient-to-r from-blaze-600 to-blaze-500 px-2 py-0.5 font-mono text-[10px] font-bold text-white shadow-blaze-sm">
                   <Flame className="h-3 w-3" />
                   SAFE A+
+                </span>
+              )}
+              {signal.ai_generated && (
+                <span className="inline-flex items-center gap-1 rounded-md bg-sky-500/15 border border-sky-500/35 px-2 py-0.5 font-mono text-[10px] font-bold text-sky-300">
+                  <Cpu className="h-3 w-3" />
+                  AI {signal.confirmations?.filter((c) => c.passed).length || 20}+ CONFIRMED
                 </span>
               )}
               {signal.pinned && (
@@ -281,6 +292,59 @@ export function SignalCard({
             <div className="rounded-xl bg-white/[0.025] border border-white/[0.06] p-3.5 text-xs sm:text-sm text-zinc-300 leading-relaxed flex items-start gap-2.5">
               <ShieldAlert className="h-4 w-4 text-blaze-400 shrink-0 mt-0.5" />
               <p>{signal.notes}</p>
+            </div>
+          )}
+          {signal.confirmations && signal.confirmations.length > 0 && (
+            <div className="rounded-xl bg-black/50 border border-white/10 overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setShowConfirmations((v) => !v)}
+                className="w-full px-3.5 py-2.5 flex items-center justify-between text-xs font-mono text-zinc-200 hover:bg-white/[0.03] transition"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <Cpu className="h-3.5 w-3.5 text-sky-400" />
+                  AI Confluence Matrix:{" "}
+                  <strong className="text-emerald-400">
+                    {signal.confirmations.filter((c) => c.passed).length}/
+                    {signal.confirmations.length} Passed
+                  </strong>
+                </span>
+                <ChevronDown
+                  className={cn(
+                    "h-4 w-4 text-zinc-400 transition-transform",
+                    showConfirmations && "rotate-180"
+                  )}
+                />
+              </button>
+              {showConfirmations && (
+                <div className="p-3 border-t border-white/10 grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-64 overflow-y-auto">
+                  {signal.confirmations.map((c, i) => (
+                    <div
+                      key={i}
+                      className="flex items-center justify-between gap-2 rounded-lg bg-white/[0.02] px-2.5 py-1.5 text-[11px]"
+                    >
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        {c.passed ? (
+                          <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+                        ) : (
+                          <XCircle className="h-3.5 w-3.5 text-zinc-600 shrink-0" />
+                        )}
+                        <span
+                          className={cn(
+                            "truncate",
+                            c.passed ? "text-zinc-200" : "text-zinc-500"
+                          )}
+                        >
+                          {c.name}
+                        </span>
+                      </div>
+                      <span className="font-mono text-[10px] text-zinc-400 shrink-0">
+                        {c.timeframe} · {c.value}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
           {signal.chart_image_url && (

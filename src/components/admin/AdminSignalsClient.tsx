@@ -4,13 +4,24 @@ import React, { useMemo, useState } from "react";
 import {
   AlertTriangle,
   Archive,
+  CheckCircle2,
   Copy,
+  Cpu,
   Flame,
+  Loader2,
   Pin,
   Plus,
+  Sparkles,
   Trash2,
+  XCircle,
 } from "lucide-react";
-import type { Signal, SignalDirection, SignalStatus, SignalType } from "@/types/database";
+import type {
+  Signal,
+  SignalConfirmation,
+  SignalDirection,
+  SignalStatus,
+  SignalType,
+} from "@/types/database";
 import { SignalCard } from "@/components/signals/SignalCard";
 import { DataTable, type ColumnDef } from "@/components/ui/DataTable";
 import { ImageUploader } from "@/components/ui/ImageUploader";
@@ -30,6 +41,17 @@ export function AdminSignalsClient({
   const [tab, setTab] = useState<"publisher" | "manage" | "analytics">("publisher");
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [aiScanning, setAiScanning] = useState(false);
+  const [aiPairInput, setAiPairInput] = useState("AUTO");
+  const [aiScannedList, setAiScannedList] = useState<
+    Array<{
+      pair: string;
+      direction: string;
+      confirmations_passed: number;
+      confirmations_total: number;
+      win_rate: number;
+    }>
+  >([]);
 
   const [form, setForm] = useState({
     type: "premium" as SignalType,
@@ -43,6 +65,8 @@ export function AdminSignalsClient({
     winRate: "88",
     leverage: "10x Isolated",
     convictionScore: 18,
+    aiGenerated: false,
+    confirmations: [] as SignalConfirmation[],
     grade: "A+",
     safeAPlus: true,
     riskLevel: "Low",
@@ -66,6 +90,8 @@ export function AdminSignalsClient({
     leverage: form.leverage,
     conviction_score: Number(form.convictionScore),
     win_rate: Number(form.winRate) || 0,
+    ai_generated: form.aiGenerated,
+    confirmations: form.confirmations,
     grade: form.grade,
     safe_a_plus: form.safeAPlus,
     risk_level: form.riskLevel,
@@ -108,6 +134,8 @@ export function AdminSignalsClient({
         tp2: "",
         tp3: "",
         sl: "",
+        aiGenerated: false,
+        confirmations: [],
         notes: "",
         chartImageUrl: "",
       }));
@@ -119,6 +147,75 @@ export function AdminSignalsClient({
       });
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const runAiGenerator = async (autoPublishType: "none" | "free" | "premium") => {
+    setAiScanning(true);
+    try {
+      const res = await fetch("/api/admin/signals/ai-generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          autoScan: aiPairInput === "AUTO",
+          pair: aiPairInput === "AUTO" ? undefined : aiPairInput,
+          autoPublishType,
+          notifyPremium: form.notifyPremium,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "AI scan failed");
+
+      const g = json.generated;
+      if (Array.isArray(json.scannedSummary)) {
+        setAiScannedList(json.scannedSummary);
+      }
+
+      setForm((f) => ({
+        ...f,
+        type: autoPublishType === "none" ? "free" : autoPublishType,
+        pair: g.pair,
+        direction: g.direction,
+        entryPrice: String(g.entry_price),
+        tp1: String(g.tp1),
+        tp2: String(g.tp2),
+        tp3: String(g.tp3),
+        sl: String(g.sl),
+        winRate: String(g.win_rate),
+        leverage: g.leverage,
+        convictionScore: g.conviction_score,
+        aiGenerated: true,
+        confirmations: g.confirmations || [],
+        grade: g.grade,
+        safeAPlus: g.safe_a_plus,
+        riskLevel: g.risk_level,
+        notes: g.notes,
+        pinned: autoPublishType === "free",
+      }));
+
+      if (json.publishedSignal) {
+        setSignals((prev) => [json.publishedSignal, ...prev]);
+        toast({
+          type: "success",
+          title: `AI ${g.pair} ${g.direction} published (${g.confirmations_passed}/${g.confirmations_total} confirmations)`,
+          description: `Est. Winrate: ${g.win_rate}%`,
+        });
+      } else {
+        toast({
+          type: "success",
+          title: `AI Scan Ready: ${g.pair} ${g.direction}`,
+          description: `${g.confirmations_passed}/${g.confirmations_total} live confirmations passed (${g.win_rate}% Winrate). Review & publish below.`,
+        });
+      }
+      setTab("publisher");
+    } catch (err) {
+      toast({
+        type: "error",
+        title: "AI Scan Error",
+        description: err instanceof Error ? err.message : "Could not scan Binance Futures",
+      });
+    } finally {
+      setAiScanning(false);
     }
   };
 
@@ -150,6 +247,8 @@ export function AdminSignalsClient({
       winRate: String(s.win_rate ?? 88),
       leverage: s.leverage,
       convictionScore: s.conviction_score,
+      aiGenerated: Boolean(s.ai_generated),
+      confirmations: s.confirmations || [],
       grade: s.grade,
       safeAPlus: s.safe_a_plus,
       riskLevel: s.risk_level,
@@ -372,7 +471,138 @@ export function AdminSignalsClient({
       )}
 
       {tab === "publisher" && (
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
+        <div className="space-y-6">
+          {/* AI 22-Confirmation Live Generator Panel */}
+          <div className="glass-card-red rounded-2xl p-5 border border-blaze-500/40 space-y-4">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <div>
+                <span className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-widest text-sky-400">
+                  <Cpu className="h-3.5 w-3.5" />
+                  LIVE BINANCE FUTURES · 22-FACTOR QUANTUM AI ENGINE
+                </span>
+                <h2 className="font-display text-lg font-bold text-white mt-0.5">
+                  AI High-Accuracy Signal Generator (20+ Confirmations)
+                </h2>
+                <p className="text-xs text-zinc-400 mt-0.5">
+                  Analyzes real-time 15m/1H/4H EMAs, RSI, MACD, Bollinger, ADX, VWAP, Fibonacci, ATR, Funding & Order Book walls.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                <select
+                  value={aiPairInput}
+                  onChange={(e) => setAiPairInput(e.target.value)}
+                  className="rounded-xl bg-black/70 border border-white/15 px-3 py-2 font-mono text-xs text-white"
+                >
+                  <option value="AUTO">Auto-Scan Top 8 Pairs (Best Setup)</option>
+                  <option value="BTCUSDT">BTCUSDT</option>
+                  <option value="ETHUSDT">ETHUSDT</option>
+                  <option value="SOLUSDT">SOLUSDT</option>
+                  <option value="BNBUSDT">BNBUSDT</option>
+                  <option value="XRPUSDT">XRPUSDT</option>
+                  <option value="SUIUSDT">SUIUSDT</option>
+                  <option value="DOGEUSDT">DOGEUSDT</option>
+                  <option value="AVAXUSDT">AVAXUSDT</option>
+                </select>
+
+                <button
+                  type="button"
+                  disabled={aiScanning}
+                  onClick={() => runAiGenerator("none")}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 px-3.5 py-2 text-xs font-semibold text-white transition disabled:opacity-50"
+                >
+                  {aiScanning ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Sparkles className="h-3.5 w-3.5 text-sky-400" />
+                  )}
+                  Scan &amp; Fill Form
+                </button>
+
+                <button
+                  type="button"
+                  disabled={aiScanning}
+                  onClick={() => runAiGenerator("free")}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-blaze-600 to-blaze-500 px-4 py-2 text-xs font-semibold text-white shadow-blaze-sm transition disabled:opacity-50"
+                >
+                  {aiScanning ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Flame className="h-3.5 w-3.5" />
+                  )}
+                  AI Generate &amp; Publish Free Signal
+                </button>
+              </div>
+            </div>
+
+            {aiScannedList.length > 0 && (
+              <div className="flex flex-wrap gap-2 pt-2 border-t border-white/10">
+                {aiScannedList.map((item) => (
+                  <button
+                    key={item.pair}
+                    type="button"
+                    onClick={() => {
+                      setAiPairInput(item.pair);
+                    }}
+                    className="rounded-lg bg-black/50 border border-white/10 hover:border-blaze-500/40 px-2.5 py-1 font-mono text-[11px] text-zinc-200 flex items-center gap-1.5"
+                  >
+                    <span className="font-bold text-white">{item.pair}</span>
+                    <span
+                      className={
+                        item.direction === "LONG"
+                          ? "text-emerald-400"
+                          : "text-blaze-400"
+                      }
+                    >
+                      {item.direction}
+                    </span>
+                    <span className="text-sky-300">
+                      {item.confirmations_passed}/{item.confirmations_total}
+                    </span>
+                    <span className="text-zinc-400">{item.win_rate}%</span>
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {form.confirmations.length > 0 && (
+              <div className="pt-2 border-t border-white/10">
+                <div className="flex items-center justify-between text-xs mb-2">
+                  <span className="font-mono uppercase tracking-wider text-zinc-400">
+                    22-Factor Live Confirmation Matrix
+                  </span>
+                  <span className="font-mono font-bold text-emerald-400">
+                    {form.confirmations.filter((c) => c.passed).length}/
+                    {form.confirmations.length} Confirmations Passed
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5 max-h-48 overflow-y-auto pr-1">
+                  {form.confirmations.map((c, idx) => (
+                    <div
+                      key={idx}
+                      className="flex items-center justify-between gap-2 rounded-lg bg-black/50 border border-white/[0.06] px-2.5 py-1.5 text-[11px]"
+                    >
+                      <span className="flex items-center gap-1.5 truncate">
+                        {c.passed ? (
+                          <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+                        ) : (
+                          <XCircle className="h-3.5 w-3.5 text-zinc-600 shrink-0" />
+                        )}
+                        <span className={c.passed ? "text-zinc-200 truncate" : "text-zinc-500 truncate"}>
+                          {c.name}
+                        </span>
+                      </span>
+                      <span className="font-mono text-[10px] text-zinc-400 shrink-0">
+                        {c.timeframe}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
           <form
             onSubmit={publishSignal}
             className="xl:col-span-6 glass-card rounded-2xl p-6 border border-white/10 space-y-4"
@@ -609,6 +839,7 @@ export function AdminSignalsClient({
             </div>
             <SignalCard signal={previewSignal} />
           </div>
+        </div>
         </div>
       )}
 
