@@ -51,7 +51,7 @@ export default async function DashboardPage() {
 
   const initialSignals = auth.isPremiumActive
     ? allPublished.slice(0, 60)
-    : allPublished.slice(0, 1);
+    : allPublished.slice(0, 2);
 
   return (
     <MemberHomeClient

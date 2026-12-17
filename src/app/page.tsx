@@ -5,7 +5,7 @@ import {
   getLandingContent,
   getPublicSignalTicker,
   getSiteSettings,
-  getTodayFreeSignalForUser,
+  getTodayFreeSignalsForUser,
 } from "@/lib/data";
 import { getServerAuthContext } from "@/lib/auth";
 import { LandingClient } from "@/components/landing/LandingClient";
@@ -32,12 +32,12 @@ export default async function HomePage({
   const auth = await getServerAuthContext();
   const useDraft = Boolean(auth?.isAdmin && params?.preview === "draft");
 
-  const [settings, content, packages, todayFreeSignal, tickerItems] =
+  const [settings, content, packages, todayFreeSignals, tickerItems] =
     await Promise.all([
       getSiteSettings(),
       getLandingContent(useDraft),
       getActivePackages(),
-      getTodayFreeSignalForUser(),
+      getTodayFreeSignalsForUser(2),
       getPublicSignalTicker(),
     ]);
 
@@ -46,7 +46,7 @@ export default async function HomePage({
       content={content}
       packages={packages}
       settings={settings}
-      todayFreeSignal={todayFreeSignal}
+      todayFreeSignals={todayFreeSignals}
       tickerItems={tickerItems}
       userEmail={auth?.email}
       userName={auth?.profile.full_name}

@@ -503,6 +503,109 @@ export async function analyzePairWithAiConfluence(
   };
 }
 
+export async function fetchAllBinanceFuturesPairs(): Promise<
+  Array<{ symbol: string; quoteVolume: number; priceChangePercent: number }>
+> {
+  const [exInfo, tickers] = await Promise.all([
+    fetchJson<{
+      symbols: Array<{
+        symbol: string;
+        status: string;
+        contractType: string;
+        quoteAsset: string;
+      }>;
+    }>(`${BINANCE_FAPI}/fapi/v1/exchangeInfo`),
+    fetchJson<
+      Array<{
+        symbol: string;
+        quoteVolume: string;
+        priceChangePercent: string;
+      }>
+    >(`${BINANCE_FAPI}/fapi/v1/ticker/24hr`),
+  ]);
+
+  const activeSet = new Set(
+    exInfo.symbols
+      .filter(
+        (s) =>
+          s.status === "TRADING" &&
+          s.contractType === "PERPETUAL" &&
+          s.quoteAsset === "USDT"
+      )
+      .map((s) => s.symbol)
+  );
+
+  return tickers
+    .filter((t) => activeSet.has(t.symbol))
+    .map((t) => ({
+      symbol: t.symbol,
+      quoteVolume: parseFloat(t.quoteVolume) || 0,
+      priceChangePercent: parseFloat(t.priceChangePercent) || 0,
+    }))
+    .sort((a, b) => b.quoteVolume - a.quoteVolume);
+}
+
+export async function scanAllBinancePairsWithAi(
+  maxCandidates = 28
+): Promise<{
+  best: GeneratedAiSignal;
+  topTwo: GeneratedAiSignal[];
+  scanned: GeneratedAiSignal[];
+  totalUniverse: number;
+}> {
+  const allPairs = await fetchAllBinanceFuturesPairs();
+  const totalUniverse = allPairs.length;
+
+  // Filter to liquid USDT perpetuals ($15M+ 24h volume) and rank by liquidity + momentum
+  const candidates = allPairs
+    .filter((p) => p.quoteVolume >= 15_000_000)
+    .sort((a, b) => {
+      const scoreA =
+        Math.log10(Math.max(1, a.quoteVolume)) * 2 +
+        Math.abs(a.priceChangePercent);
+      const scoreB =
+        Math.log10(Math.max(1, b.quoteVolume)) * 2 +
+        Math.abs(b.priceChangePercent);
+      return scoreB - scoreA;
+    })
+    .slice(0, maxCandidates)
+    .map((p) => p.symbol);
+
+  const pairsToScan = candidates.length > 0 ? candidates : DEFAULT_SCAN_PAIRS;
+  const fulfilled: GeneratedAiSignal[] = [];
+
+  // Process in batches of 7 to respect Binance Futures API rate limits
+  for (let i = 0; i < pairsToScan.length; i += 7) {
+    const batch = pairsToScan.slice(i, i + 7);
+    const results = await Promise.allSettled(
+      batch.map((p) => analyzePairWithAiConfluence(p))
+    );
+    for (const r of results) {
+      if (r.status === "fulfilled") {
+        fulfilled.push(r.value);
+      }
+    }
+  }
+
+  fulfilled.sort((a, b) => {
+    if (b.confirmations_passed !== a.confirmations_passed) {
+      return b.confirmations_passed - a.confirmations_passed;
+    }
+    return b.win_rate - a.win_rate;
+  });
+
+  if (fulfilled.length === 0) {
+    throw new Error("Could not fetch live market data from Binance Futures API.");
+  }
+
+  return {
+    best: fulfilled[0],
+    topTwo: fulfilled.slice(0, 2),
+    scanned: fulfilled,
+    totalUniverse,
+  };
+}
+
 export async function scanTopPairsWithAi(
   pairs: string[] = DEFAULT_SCAN_PAIRS
 ): Promise<{ best: GeneratedAiSignal; scanned: GeneratedAiSignal[] }> {

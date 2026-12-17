@@ -169,28 +169,32 @@ export function MemberHomeClient({
 
   // FREE USER VIEW
   if (!isPremiumActive) {
-    const todayFree = signals[0] ?? null;
+    const todayFreeSignals = signals.slice(0, 2);
 
     return (
       <div className="space-y-8">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <span className="font-mono text-xs uppercase tracking-[0.2em] text-blaze-400">
-              FREE DAILY TERMINAL
+              FREE DAILY TERMINAL · 2 SIGNALS / DAY
             </span>
             <h1 className="font-display text-2xl sm:text-3xl font-bold text-white mt-1">
-              Today&apos;s Free Signal
+              Today&apos;s 2 Free Signals
             </h1>
           </div>
           <NextSignalCountdown />
         </div>
 
-        {todayFree ? (
-          <SignalCard signal={todayFree} />
+        {todayFreeSignals.length > 0 ? (
+          <div className="space-y-4">
+            {todayFreeSignals.map((sig) => (
+              <SignalCard key={sig.id} signal={sig} />
+            ))}
+          </div>
         ) : (
           <div className="glass-card rounded-2xl p-8 text-center border border-white/10">
             <p className="text-base font-semibold text-white">
-              Today&apos;s free signal is being calibrated by our analysts.
+              Today&apos;s 2 free signals are being calibrated by our analysts.
             </p>
             <p className="text-xs text-zinc-400 mt-1">
               Check back shortly or browse the 7-day archive in Signal History.

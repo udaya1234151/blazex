@@ -87,8 +87,8 @@ export async function getActivePackages(): Promise<PackagePlan[]> {
   }
 }
 
-export async function getTodayFreeSignalForUser(): Promise<Signal | null> {
-  if (!isFirebaseAdminConfigured()) return null;
+export async function getTodayFreeSignalsForUser(limit = 2): Promise<Signal[]> {
+  if (!isFirebaseAdminConfigured()) return [];
   try {
     const nowIso = new Date().toISOString();
     const snap = await getAdminDb()
@@ -97,7 +97,7 @@ export async function getTodayFreeSignalForUser(): Promise<Signal | null> {
       .where("archived", "==", false)
       .get();
 
-    const valid = snap.docs
+    return snap.docs
       .map((d) => ({ id: d.id, ...d.data() } as Signal))
       .filter(
         (s) =>
@@ -108,12 +108,16 @@ export async function getTodayFreeSignalForUser(): Promise<Signal | null> {
         (b.published_at || b.created_at).localeCompare(
           a.published_at || a.created_at
         )
-      );
-
-    return valid[0] ?? null;
+      )
+      .slice(0, limit);
   } catch {
-    return null;
+    return [];
   }
+}
+
+export async function getTodayFreeSignalForUser(): Promise<Signal | null> {
+  const list = await getTodayFreeSignalsForUser(1);
+  return list[0] ?? null;
 }
 
 /**

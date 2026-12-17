@@ -4,7 +4,7 @@ import {
   isFirebaseAdminConfigured,
 } from "@/lib/firebase/admin";
 import { sendTransactionalEmail } from "@/lib/email";
-import { scanTopPairsWithAi } from "@/lib/ai-signal-engine";
+import { scanAllBinancePairsWithAi } from "@/lib/ai-signal-engine";
 
 export async function GET(request: Request) {
   const authHeader = request.headers.get("authorization");
@@ -142,8 +142,8 @@ export async function GET(request: Request) {
     }
   }
 
-  // 5. Optional: Auto-generate daily AI free signal if AI_AUTO_FREE_SIGNAL=true and none published today
-  let aiFreeGeneratedPair: string | null = null;
+  // 5. Optional: Auto-generate up to 2 daily AI free signals if AI_AUTO_FREE_SIGNAL=true
+  const aiFreeGeneratedPairs: string[] = [];
   if (process.env.AI_AUTO_FREE_SIGNAL === "true") {
     const todayStart = new Date(now);
     todayStart.setHours(0, 0, 0, 0);
@@ -151,44 +151,54 @@ export async function GET(request: Request) {
       .collection("signals")
       .where("type", "==", "free")
       .get();
-    const hasFreeToday = freeSnap.docs.some((d) => {
+    const todayFreeDocs = freeSnap.docs.filter((d) => {
       const pub = d.data().published_at;
       return pub && pub >= todayStart.toISOString();
     });
+    const needed = Math.max(0, 2 - todayFreeDocs.length);
 
-    if (!hasFreeToday) {
+    if (needed > 0) {
       try {
-        const { best } = await scanTopPairsWithAi();
-        await db.collection("signals").add({
-          type: "free",
-          pair: best.pair,
-          direction: best.direction,
-          entry_price: best.entry_price,
-          tp1: best.tp1,
-          tp2: best.tp2,
-          tp3: best.tp3,
-          sl: best.sl,
-          leverage: best.leverage,
-          conviction_score: best.conviction_score,
-          win_rate: best.win_rate,
-          ai_generated: true,
-          confirmations: best.confirmations,
-          grade: best.grade,
-          safe_a_plus: best.safe_a_plus,
-          risk_level: best.risk_level,
-          status: "active",
-          pnl_percent: 0,
-          chart_image_url: "",
-          notes: best.notes,
-          pinned: true,
-          archived: false,
-          scheduled_for: null,
-          published_at: nowIso,
-          created_by: "ai-cron",
-          created_at: nowIso,
-          updated_at: nowIso,
-        });
-        aiFreeGeneratedPair = best.pair;
+        const existingPairs = new Set(
+          todayFreeDocs.map((d) => String(d.data().pair || ""))
+        );
+        const { scanned } = await scanAllBinancePairsWithAi(28);
+        const picks = scanned
+          .filter((s) => !existingPairs.has(s.pair))
+          .slice(0, needed);
+
+        for (const pick of picks) {
+          await db.collection("signals").add({
+            type: "free",
+            pair: pick.pair,
+            direction: pick.direction,
+            entry_price: pick.entry_price,
+            tp1: pick.tp1,
+            tp2: pick.tp2,
+            tp3: pick.tp3,
+            sl: pick.sl,
+            leverage: pick.leverage,
+            conviction_score: pick.conviction_score,
+            win_rate: pick.win_rate,
+            ai_generated: true,
+            confirmations: pick.confirmations,
+            grade: pick.grade,
+            safe_a_plus: pick.safe_a_plus,
+            risk_level: pick.risk_level,
+            status: "active",
+            pnl_percent: 0,
+            chart_image_url: "",
+            notes: pick.notes,
+            pinned: true,
+            archived: false,
+            scheduled_for: null,
+            published_at: nowIso,
+            created_by: "ai-cron",
+            created_at: nowIso,
+            updated_at: nowIso,
+          });
+          aiFreeGeneratedPairs.push(pick.pair);
+        }
       } catch (err) {
         console.error("AI auto free signal cron failed:", err);
       }
@@ -200,7 +210,7 @@ export async function GET(request: Request) {
     downgradedCount,
     reminded7d,
     reminded1d,
-    aiFreeGeneratedPair,
+    aiFreeGeneratedPairs,
     ranAt: nowIso,
   });
 }

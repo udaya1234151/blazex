@@ -52,7 +52,7 @@ export default async function HistoryPage() {
       )
     );
 
-  const signals = auth.isPremiumActive ? list.slice(0, 100) : list.slice(0, 7);
+  const signals = auth.isPremiumActive ? list.slice(0, 100) : list.slice(0, 14);
 
   return (
     <div className="space-y-6">

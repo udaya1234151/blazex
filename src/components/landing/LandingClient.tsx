@@ -29,7 +29,7 @@ export function LandingClient({
   content,
   packages,
   settings,
-  todayFreeSignal,
+  todayFreeSignals,
   tickerItems,
   userEmail,
   userName,
@@ -39,7 +39,7 @@ export function LandingClient({
   content: LandingContent;
   packages: PackagePlan[];
   settings: SiteSettings;
-  todayFreeSignal: Signal | null;
+  todayFreeSignals: Signal[];
   tickerItems: PublicTickerItem[];
   userEmail?: string;
   userName?: string;
@@ -87,7 +87,7 @@ export function LandingClient({
             userName={userName}
           />
           <FreeSignalTeaser
-            todayFreeSignal={todayFreeSignal}
+            todayFreeSignals={todayFreeSignals}
             isLoggedIn={isLoggedIn}
           />
           <TestimonialsFaqFooter content={content} settings={settings} />

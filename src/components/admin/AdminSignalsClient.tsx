@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   Archive,
@@ -32,9 +32,11 @@ import { useToast } from "@/components/providers/ToastProvider";
 export function AdminSignalsClient({
   initialSignals,
   hasFreeToday,
+  freeTodayCount = 0,
 }: {
   initialSignals: Signal[];
   hasFreeToday: boolean;
+  freeTodayCount?: number;
 }) {
   const { toast } = useToast();
   const [signals, setSignals] = useState<Signal[]>(initialSignals);
@@ -43,6 +45,24 @@ export function AdminSignalsClient({
   const [submitting, setSubmitting] = useState(false);
   const [aiScanning, setAiScanning] = useState(false);
   const [aiPairInput, setAiPairInput] = useState("AUTO");
+  const [allPairs, setAllPairs] = useState<
+    Array<{ symbol: string; quoteVolume: number; priceChangePercent: number }>
+  >([]);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/admin/signals/ai-generate")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json) => {
+        if (active && json?.ok && Array.isArray(json.pairs)) {
+          setAllPairs(json.pairs);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
   const [aiScannedList, setAiScannedList] = useState<
     Array<{
       pair: string;
@@ -150,7 +170,10 @@ export function AdminSignalsClient({
     }
   };
 
-  const runAiGenerator = async (autoPublishType: "none" | "free" | "premium") => {
+  const runAiGenerator = async (
+    autoPublishType: "none" | "free" | "premium",
+    publishCount: 1 | 2 = 1
+  ) => {
     setAiScanning(true);
     try {
       const res = await fetch("/api/admin/signals/ai-generate", {
@@ -160,6 +183,7 @@ export function AdminSignalsClient({
           autoScan: aiPairInput === "AUTO",
           pair: aiPairInput === "AUTO" ? undefined : aiPairInput,
           autoPublishType,
+          publishCount,
           notifyPremium: form.notifyPremium,
         }),
       });
@@ -193,12 +217,23 @@ export function AdminSignalsClient({
         pinned: autoPublishType === "free",
       }));
 
-      if (json.publishedSignal) {
-        setSignals((prev) => [json.publishedSignal, ...prev]);
+      const publishedList: Signal[] = Array.isArray(json.publishedSignals)
+        ? json.publishedSignals
+        : json.publishedSignal
+        ? [json.publishedSignal]
+        : [];
+
+      if (publishedList.length > 0) {
+        setSignals((prev) => [...publishedList, ...prev]);
         toast({
           type: "success",
-          title: `AI ${g.pair} ${g.direction} published (${g.confirmations_passed}/${g.confirmations_total} confirmations)`,
-          description: `Est. Winrate: ${g.win_rate}%`,
+          title:
+            publishedList.length > 1
+              ? `Published ${publishedList.length} AI Free Signals (${publishedList
+                  .map((s) => s.pair)
+                  .join(" & ")})`
+              : `AI ${g.pair} ${g.direction} published (${g.confirmations_passed}/${g.confirmations_total} confirmations)`,
+          description: `Scanned ${json.totalUniverse ?? allPairs.length} Binance Futures coins · Est. Winrate: ${g.win_rate}%`,
         });
       } else {
         toast({
@@ -454,8 +489,10 @@ export function AdminSignalsClient({
           <div className="flex items-center gap-2.5">
             <AlertTriangle className="h-4 w-4 text-blaze-400 shrink-0" />
             <span>
-              <strong>Daily Free Signal Missing:</strong> No free signal has been
-              published today. Publish or schedule one below.
+              <strong>Daily Free Quota ({freeTodayCount}/2):</strong>{" "}
+              {freeTodayCount === 0
+                ? "No free signals have been published today. Publish or AI-generate 2 free signals below."
+                : "1 of 2 daily free signals published today. Publish 1 more or use AI Generate."}
             </span>
           </div>
           <button
@@ -492,23 +529,36 @@ export function AdminSignalsClient({
                 <select
                   value={aiPairInput}
                   onChange={(e) => setAiPairInput(e.target.value)}
-                  className="rounded-xl bg-black/70 border border-white/15 px-3 py-2 font-mono text-xs text-white"
+                  className="rounded-xl bg-black/70 border border-white/15 px-3 py-2 font-mono text-xs text-white max-w-[260px]"
                 >
-                  <option value="AUTO">Auto-Scan Top 8 Pairs (Best Setup)</option>
-                  <option value="BTCUSDT">BTCUSDT</option>
-                  <option value="ETHUSDT">ETHUSDT</option>
-                  <option value="SOLUSDT">SOLUSDT</option>
-                  <option value="BNBUSDT">BNBUSDT</option>
-                  <option value="XRPUSDT">XRPUSDT</option>
-                  <option value="SUIUSDT">SUIUSDT</option>
-                  <option value="DOGEUSDT">DOGEUSDT</option>
-                  <option value="AVAXUSDT">AVAXUSDT</option>
+                  <option value="AUTO">
+                    All Binance Futures Coins ({allPairs.length > 0 ? allPairs.length : "300+"} · Auto-Scan)
+                  </option>
+                  {allPairs.length > 0 ? (
+                    allPairs.map((p) => (
+                      <option key={p.symbol} value={p.symbol}>
+                        {p.symbol} ({p.priceChangePercent >= 0 ? "+" : ""}
+                        {p.priceChangePercent.toFixed(1)}%)
+                      </option>
+                    ))
+                  ) : (
+                    <>
+                      <option value="BTCUSDT">BTCUSDT</option>
+                      <option value="ETHUSDT">ETHUSDT</option>
+                      <option value="SOLUSDT">SOLUSDT</option>
+                      <option value="BNBUSDT">BNBUSDT</option>
+                      <option value="XRPUSDT">XRPUSDT</option>
+                      <option value="SUIUSDT">SUIUSDT</option>
+                      <option value="DOGEUSDT">DOGEUSDT</option>
+                      <option value="AVAXUSDT">AVAXUSDT</option>
+                    </>
+                  )}
                 </select>
 
                 <button
                   type="button"
                   disabled={aiScanning}
-                  onClick={() => runAiGenerator("none")}
+                  onClick={() => runAiGenerator("none", 1)}
                   className="inline-flex items-center gap-1.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 px-3.5 py-2 text-xs font-semibold text-white transition disabled:opacity-50"
                 >
                   {aiScanning ? (
@@ -522,7 +572,7 @@ export function AdminSignalsClient({
                 <button
                   type="button"
                   disabled={aiScanning}
-                  onClick={() => runAiGenerator("free")}
+                  onClick={() => runAiGenerator("free", 2)}
                   className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-blaze-600 to-blaze-500 px-4 py-2 text-xs font-semibold text-white shadow-blaze-sm transition disabled:opacity-50"
                 >
                   {aiScanning ? (
@@ -530,7 +580,7 @@ export function AdminSignalsClient({
                   ) : (
                     <Flame className="h-3.5 w-3.5" />
                   )}
-                  AI Generate &amp; Publish Free Signal
+                  AI Generate &amp; Publish 2 Free Signals
                 </button>
               </div>
             </div>

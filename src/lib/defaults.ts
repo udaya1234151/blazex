@@ -295,7 +295,7 @@ export const DEFAULT_LANDING_CONTENT: LandingContent = {
     {
       question: "How does the Free plan differ from Premium?",
       answer:
-        "Free members receive 1 verified signal per day on the web dashboard with a 7-day archive. Premium members unlock the full real-time signal feed, Safe A+ priority alerts, Money Manager tools, analytics, and the BlazeX Android APK.",
+        "Free members receive 2 verified signals per day on the web dashboard with a 7-day archive. Premium members unlock the full real-time signal feed, Safe A+ priority alerts, Money Manager tools, analytics, and the BlazeX Android APK.",
     },
     {
       question: "How do I activate Premium after clicking Buy Now?",

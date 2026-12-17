@@ -19,17 +19,18 @@ export default async function AdminSignalsPage() {
   const signals = snap.docs.map((d) => ({ id: d.id, ...d.data() } as Signal));
   const todayStart = new Date();
   todayStart.setHours(0, 0, 0, 0);
-  const hasFreeToday = signals.some(
+  const freeTodayCount = signals.filter(
     (s) =>
       s.type === "free" &&
       s.published_at &&
       s.published_at >= todayStart.toISOString()
-  );
+  ).length;
 
   return (
     <AdminSignalsClient
       initialSignals={signals}
-      hasFreeToday={hasFreeToday}
+      hasFreeToday={freeTodayCount >= 2}
+      freeTodayCount={freeTodayCount}
     />
   );
 }

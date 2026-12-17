@@ -70,11 +70,11 @@ export default async function AdminLayout({
   const pendingReqCount = pendingReqSnap.size;
 
   const alerts: AdminAlertItem[] = [];
-  if (!freeTodayCount) {
+  if (freeTodayCount < 2) {
     alerts.push({
       id: "missing-free",
       level: "danger",
-      title: "No free daily signal published today",
+      title: `Daily free quota: ${freeTodayCount}/2 free signals published today`,
       href: "/admin/signals",
     });
   }

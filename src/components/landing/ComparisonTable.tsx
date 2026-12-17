@@ -6,7 +6,7 @@ import { Check, Lock } from "lucide-react";
 const ROWS = [
   {
     feature: "Daily Signal Allowance",
-    free: "1 Signal / Day",
+    free: "2 Signals / Day",
     premium: "Unlimited Real-Time Feed",
   },
   {
